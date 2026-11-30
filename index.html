@@ -1847,16 +1847,18 @@ const LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhm
 // Articles intégrés à l'appli (rubrique « Articles » des ressources d'anglais) ; fichiers dans le dossier articles/
 const ARTICLES = {
   "midterms-2026": { title: "Midterms 2026: Democrats Take Control of Congress", sub: "Politique américaine · élections de mi-mandat", file: "articles/midterms-2026.html", promos: ["1", "2"] },
-  "brexit": { title: "Brexit in a few words", sub: "Royaume-Uni et Union européenne · causes et conséquences", file: "articles/brexit.html", promos: ["1", "2"] }
+  "brexit": { title: "Brexit in a few words", sub: "Royaume-Uni et Union européenne · causes et conséquences", file: "articles/brexit.html", promos: ["1", "2"] },
+  "coach-grammaire": { title: "Coach de grammaire", sub: "Leçons animées et exercices de grammaire anglaise (niveau B2)", file: "articles/coach-grammaire.html", promos: ["1", "2"], sec: "gram" }
 };
-const articlesFor = (promo) => Object.entries(ARTICLES).filter(([, a]) => !promo || a.promos.includes(String(promo)));
+const articlesFor = (promo) => Object.entries(ARTICLES).filter(([, a]) => a.sec !== "gram" && (!promo || a.promos.includes(String(promo))));
+const gramFor = (promo) => Object.entries(ARTICLES).filter(([, a]) => a.sec === "gram" && (!promo || a.promos.includes(String(promo))));
 const articleRow = ([k, a], extra) => `<a class="drow" href="#/articles/${k}"><span class="dico met">${ICON.book}</span>
   <span class="dbody"><b>${esc(a.title)}</b><br><small>${esc(a.sub)}${extra || ""}</small></span>${ICON.chev}</a>`;
 function renderArticle(key){
   const a = ARTICLES[key], me = AUTH.student;
   if (!a || (me && !a.promos.includes(String(me.promo)))){ location.replace(me ? "#/moi/ressources/anglais" : "#/"); return; }
   if (me) setAccent(me.promo); else setAccent("1");
-  setBar({ title: "Articles", sub: "Anglais", back: true });
+  setBar({ title: a.sec === "gram" ? "Grammaire" : "Articles", sub: "Anglais", back: true });
   const view = $("#view");
   view.innerHTML = `<iframe class="artframe" src="${a.file}" title="${esc(a.title)}"></iframe>`;
   const f = view.querySelector("iframe");
@@ -2841,7 +2843,7 @@ async function renderMyRes(sub, force){
       <div class="choices">
         ${keys.map(s => {
           const l = by[s.key] || [], nw = l.filter(d => isNewDoc(d, seen)).length;
-          const d = (l.length ? plural(l.length, "# document", "# documents") : "") + (s.key === "anglais" ? (l.length ? " · " : "") + "articles, méthodo : textes et vidéos" : "");
+          const d = (l.length ? plural(l.length, "# document", "# documents") : "") + (s.key === "anglais" ? (l.length ? " · " : "") + "articles, grammaire, méthodo : textes et vidéos" : "");
           return `<a class="card res" href="#/moi/ressources/${esc(s.key)}">
             <span class="num emo">${esc(s.emoji || "📄")}</span>
             <span><span class="t">${esc(s.label)}</span>${nw ? ` <span class="newpill">${plural(nw, "# nouveau", "# nouveaux")}</span>` : ""}<br><span class="d">${esc(d)}</span></span>
@@ -2855,6 +2857,8 @@ async function renderMyRes(sub, force){
   let html = "";
   const arts = sub === "anglais" ? articlesFor(me.promo) : [];
   if (arts.length) html += `<p class="kicker" style="margin-top:18px">Articles</p><div class="group dgroup">${arts.map(x => articleRow(x)).join("")}</div>`;
+  const grams = sub === "anglais" ? gramFor(me.promo) : [];
+  if (grams.length) html += `<p class="kicker" style="margin-top:18px">Grammaire - Coach de grammaire</p><div class="group dgroup">${grams.map(x => articleRow(x)).join("")}</div>`;
   DOC_NATURES.forEach(([k, label]) => {
     const l = list.filter(d => d.nature === k);
     const builtin = k === "methodo" && sub === "anglais" ? Object.entries(RESSOURCES).map(([rk, r]) => `
@@ -3412,7 +3416,7 @@ function bindFullPlan(paint){
 }
 
 /* ---------- Documents : ressources intégrées (anglais, méthodo) ---------- */
-const builtinResHTML = (subject) => subject !== "anglais" ? "" : `<p class="kicker" style="margin-top:20px">Articles · intégrés à l'appli</p><div class="group dgroup">${articlesFor().map(x => articleRow(x, " · " + x[1].promos.map(p => "HEC " + p).join(", "))).join("")}</div><p class="kicker" style="margin-top:20px">Méthodo · ressources déjà en ligne</p><div class="group dgroup">${Object.entries(RESSOURCES).map(([k, r]) => `
+const builtinResHTML = (subject) => subject !== "anglais" ? "" : `<p class="kicker" style="margin-top:20px">Articles · intégrés à l'appli</p><div class="group dgroup">${articlesFor().map(x => articleRow(x, " · " + x[1].promos.map(p => "HEC " + p).join(", "))).join("")}</div><p class="kicker" style="margin-top:20px">Grammaire - Coach de grammaire</p><div class="group dgroup">${gramFor().map(x => articleRow(x, " · " + x[1].promos.map(p => "HEC " + p).join(", "))).join("")}</div><p class="kicker" style="margin-top:20px">Méthodo · ressources déjà en ligne</p><div class="group dgroup">${Object.entries(RESSOURCES).map(([k, r]) => `
   <a class="drow" href="#/ressources/${k}"><span class="dico met">${ICON[r.icon]}</span>
     <span class="dbody"><b>${esc(r.title)}</b><br><small>${esc(r.sub)}${Array.isArray(r.items) ? " · " + plural(r.items.length, "# document", "# documents") : ""} · HEC 1, HEC 2 · intégrées à l'appli</small></span>${ICON.chev}</a>`).join("")}</div>`;
 
