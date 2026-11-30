@@ -770,13 +770,15 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
   // Bouton de retour vers la web app qui héberge cette page (Kholl'app en iframe, ou lsa-xxx en page autonome)
   function hostInfo() {
     var framed = false;
-    try { framed = window.parent !== window; if (framed) void window.parent.location.hash; } catch (err) { return null; }
-    if (framed) return { mode: 'frame' };
-    if (/coach-grammaire\.html$/.test(location.pathname)) return { mode: 'link', href: 'index.html#grammaire' };
-    return null;
+    try { framed = window.parent !== window; } catch (err) { framed = true; }
+    if (framed) {
+      try { void window.parent.location.hash; return { mode: 'frame' }; } catch (err) { return { mode: 'back' }; }
+    }
+    if (/(claude|anthropic)/i.test(location.hostname)) return null;
+    return { mode: 'link', href: 'index.html#grammaire' };
   }
   function hostBtn() {
-    return hostInfo() ? '<button class="hostback" data-host>‹ Retour à la web app</button>' : '';
+    return hostInfo() ? '<button class="hostback" data-host>‹ Retour</button>' : '';
   }
   function pageMenu() {
     var html = topbar() + hostBtn() +
@@ -1446,6 +1448,7 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
     if (hb) {
       var hi = hostInfo();
       if (hi && hi.mode === 'frame') { try { window.parent.location.hash = '#/moi/ressources/anglais'; } catch (err) {} }
+      else if (hi && hi.mode === 'back') history.back();
       else if (hi) location.href = hi.href;
       return;
     }
