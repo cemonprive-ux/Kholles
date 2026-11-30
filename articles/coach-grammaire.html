@@ -593,6 +593,9 @@ ins.ok { text-decoration: none; color: var(--ok); font-weight: 700; }
 
 .dz small{display:block;font-size:.8em;font-weight:800;margin-top:2px}
 
+.hostback{display:block;width:100%;margin:0 0 12px;padding:11px 14px;border:2px solid #f5b60f;background:#fff;color:#1a2744;border-radius:999px;font-weight:800;font-size:.95rem;font-family:inherit;cursor:pointer}
+.hostback:hover{background:#fff8e1}
+
 </style>
 </head>
 <body>
@@ -764,8 +767,19 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
   function signature() { return '<p class="sign">Powered by Maxens Blanchet &amp; Anne-Sophie HUET</p>'; }
 
   // ---------- menu ----------
+  // Bouton de retour vers la web app qui héberge cette page (Kholl'app en iframe, ou lsa-xxx en page autonome)
+  function hostInfo() {
+    var framed = false;
+    try { framed = window.parent !== window; if (framed) void window.parent.location.hash; } catch (err) { return null; }
+    if (framed) return { mode: 'frame' };
+    if (/coach-grammaire\.html$/.test(location.pathname)) return { mode: 'link', href: 'index.html#grammaire' };
+    return null;
+  }
+  function hostBtn() {
+    return hostInfo() ? '<button class="hostback" data-host>‹ Retour à la web app</button>' : '';
+  }
   function pageMenu() {
-    var html = topbar() +
+    var html = topbar() + hostBtn() +
       '<section class="intro"><h1>Choisis un point de grammaire</h1>' +
       '<p>Pour chaque point, tu trouveras :</p><ul class="chk"><li>Une leçon animée</li><li>Des exercices</li></ul></section><div class="axes">';
     D.menu.axes.forEach(function (ax) {
@@ -1427,6 +1441,13 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
       var sec = ra.closest('.vst'), items = sec.querySelectorAll('[data-rv]'), all = ra.getAttribute('data-on') !== '1';
       items.forEach(function (x) { x.classList.toggle('open', all); x.setAttribute('aria-expanded', all ? 'true' : 'false'); });
       ra.setAttribute('data-on', all ? '1' : '0'); ra.textContent = all ? 'Tout masquer' : 'Tout afficher'; return;
+    }
+    var hb = e.target.closest('[data-host]');
+    if (hb) {
+      var hi = hostInfo();
+      if (hi && hi.mode === 'frame') { try { window.parent.location.hash = '#/moi/ressources/anglais'; } catch (err) {} }
+      else if (hi) location.href = hi.href;
+      return;
     }
     var t = e.target.closest('[data-go],[data-axis],[data-act],[data-opt]');
     if (!t) return;
