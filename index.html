@@ -186,21 +186,20 @@ select:focus,input.field:focus{outline:none;border-color:var(--accent);box-shado
 .btn.danger-fill{background:#B42318;color:#fff}
 .btn.danger-fill:disabled{opacity:.45;cursor:not-allowed}
 /* Mise à jour */
-#updateBar{position:sticky;top:64px;z-index:6;padding:10px 12px 0}
-.upd{position:relative;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:14px 14px 14px;border-radius:16px;background:var(--ink);color:#fff;box-shadow:0 10px 30px rgba(18,35,61,.3)}
-.upd-ico{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.14);display:grid;place-items:center;flex:none}
-.upd-ico svg{width:22px;height:22px}
-.upd-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:14px}
-.upd-body b{font-size:15.5px}
-.upd-body details{margin-top:4px;font-size:13px;opacity:.9}
-.upd-body summary{cursor:pointer;font-weight:700;text-decoration:underline}
-.upd-body{padding-right:28px}
-.upd-actions{width:100%;display:flex}
-.upd-actions .btn{flex:1}
-.upd-close{position:absolute;top:8px;right:6px}
-.upd .btn.primary{min-height:40px;padding:0 14px;font-size:14px;background:#1668F2}
-.upd-close{border:0;background:none;color:#fff;font-size:22px;line-height:1;cursor:pointer;width:40px;height:32px;opacity:.7}
-@media (prefers-color-scheme: dark){.upd{background:#EEF2F7;color:#10161F}.upd-ico{background:rgba(0,0,0,.08)}.upd-close{color:#10161F}}
+#updateBar{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;height:100dvh;z-index:2147483647;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:calc(32px + env(safe-area-inset-top)) 28px calc(32px + env(safe-area-inset-bottom));background:#12233D;color:#fff;overflow-y:auto;overscroll-behavior:contain;animation:updIn .25s ease both}
+#updateBar[hidden]{display:none!important}
+html.upd-lock,html.upd-lock body{overflow:hidden!important;height:100%!important;overscroll-behavior:none}
+.upd{width:100%;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+.upd-ico{width:88px;height:88px;border-radius:50%;background:#1668F2;color:#fff;display:grid;place-items:center;flex:none}
+.upd-ico svg{width:44px;height:44px}
+.upd-body{display:flex;flex-direction:column;gap:10px;font-size:17px;line-height:1.5;color:rgba(255,255,255,.92)}
+.upd-body b{font-size:27px;line-height:1.2;color:#fff}
+.upd-body details{margin-top:6px;font-size:14.5px;color:rgba(255,255,255,.78)}
+.upd-body summary{cursor:pointer;font-weight:700;text-decoration:underline;min-height:44px;display:flex;align-items:center;justify-content:center}
+.upd .btn.primary{width:100%;min-height:58px;margin-top:8px;font-size:19px;background:#1668F2;color:#fff;border-radius:14px}
+.upd .btn.primary:disabled{opacity:.75}
+@keyframes updIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){#updateBar{animation:none}}
 /* Ressources */
 .sep{height:1px;background:var(--line);margin:26px 8px 18px}
 .card.res .num{background:#FFEDD5;color:#C2410C}
@@ -729,7 +728,7 @@ body.reader main{padding:0}
    les matières et les listes d'étudiants sont gérés dans l'appli (espace Gestion,
    espace enseignant) et enregistrés sur le serveur : ce bloc ne sert qu'à la mise en service.
    ===================================================================== */
-const APP_VERSION = "2026.11.16-1";   // ← à augmenter à chaque mise en ligne (format AAAA.MM.JJ-n)
+const APP_VERSION = "2026.12.01-1";   // ← à augmenter à chaque mise en ligne (format AAAA.MM.JJ-n)
 
 const CONFIG = {
   API_URL: "https://khollapp.cemonprive.workers.dev/",
@@ -4555,23 +4554,34 @@ function checkVersion(){
     .then(html => { const m = html.match(/const APP_VERSION = "([^"]+)"/); if (m && m[1].localeCompare(APP_VERSION, undefined, { numeric: true }) > 0) showUpdate(m[1]); })
     .catch(() => {});
 }
+let updShown = false;
 function showUpdate(v){
+  if (updShown) return; updShown = true;
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const how = standalone
     ? (isIOS ? "Si l'ancienne version réapparaît : balayez vers le haut depuis le bas de l'écran, faites glisser Kholl'app vers le haut pour la fermer, puis rouvrez-la depuis son icône."
              : "Si l'ancienne version réapparaît : ouvrez les applis récentes, faites glisser Kholl'app pour la fermer, puis rouvrez-la depuis son icône.")
     : "Si l'ancienne version réapparaît : fermez cet onglet, puis rouvrez le lien de Kholl'app.";
+  /* Écran de mise à jour OBLIGATOIRE : plein écran, aucune autre action possible tant que la mise à jour n'est pas faite */
   const bar = $("#updateBar");
+  bar.setAttribute("role", "alertdialog"); bar.setAttribute("aria-modal", "true"); bar.setAttribute("aria-labelledby", "updT");
   bar.innerHTML = `
     <div class="upd">
       <div class="upd-ico">${ICON.refreshArrow}</div>
-      <div class="upd-body"><b>Nouvelle version de Kholl'app disponible</b><span>Touchez « Mettre à jour » pour l'installer (quelques secondes).</span><details><summary>Ça ne marche pas ?</summary><span>${how}</span></details></div>
-      <div class="upd-actions"><button class="btn primary" id="doUpdate">Mettre à jour</button><button class="upd-close" id="later" aria-label="Plus tard">×</button></div>
+      <div class="upd-body"><b id="updT">Nouvelle version de Kholl'app</b><span>Touchez « Mettre à jour » pour continuer (quelques secondes).</span><details><summary>Ça ne marche pas ?</summary><span>${how}</span></details></div>
+      <button class="btn primary" id="doUpdate" type="button">Mettre à jour</button>
     </div>`;
+  document.body.appendChild(bar);
   bar.hidden = false;
-  $("#doUpdate").onclick = () => { $("#doUpdate").textContent = "Mise à jour…"; location.replace(location.pathname + "?v=" + encodeURIComponent(v) + location.hash); };
-  $("#later").onclick = () => { bar.hidden = true; };
+  document.documentElement.classList.add("upd-lock");
+  const lock = () => { [...document.body.children].forEach(c => { if (c !== bar && c.tagName !== "SCRIPT" && c.tagName !== "STYLE") { c.setAttribute("inert", ""); c.setAttribute("aria-hidden", "true"); } }); };
+  lock();
+  const go = $("#doUpdate");
+  go.onclick = () => { go.disabled = true; go.textContent = "Mise à jour…"; location.replace(location.pathname + "?v=" + encodeURIComponent(v) + location.hash); };
+  try { go.focus(); } catch(e){}
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } }, true);
+  try { new MutationObserver(() => { if (!bar.isConnected || bar !== document.body.lastElementChild) document.body.appendChild(bar); bar.hidden = false; document.documentElement.classList.add("upd-lock"); lock(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); } catch(e){}
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
 window.addEventListener("pageshow", checkVersion);
