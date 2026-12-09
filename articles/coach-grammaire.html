@@ -596,6 +596,13 @@ ins.ok { text-decoration: none; color: var(--ok); font-weight: 700; }
 .hostback{display:block;width:100%;margin:0 0 12px;padding:11px 14px;border:2px solid #f5b60f;background:#fff;color:#1a2744;border-radius:999px;font-weight:800;font-size:.95rem;font-family:inherit;cursor:pointer}
 .hostback:hover{background:#fff8e1}
 
+
+.histbtn{margin:6px 0 14px}
+.hfilt{display:flex;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
+.hf{border:2px solid #f5b60f;background:#fff;color:#1a2744;border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;font-size:.9rem;cursor:pointer}
+.hf.on{background:#f5b60f}
+.hhead{display:flex;align-items:center;gap:10px;font-size:1.05rem;margin:20px 0 8px;color:#1a2744}
+.hhead .letter{flex:none;width:34px;height:34px;font-size:.95rem}
 </style>
 </head>
 <body>
@@ -729,6 +736,21 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
     } catch (e) { /* stockage indisponible */ }
     return L.emptyState();
   }
+  // ---------- historique des phrases déjà faites (par point) ----------
+  var HIST_KEY = 'coach.b2.hist.v1';
+  var hist = loadHist();
+  function loadHist() {
+    try { var raw = window.localStorage.getItem(HIST_KEY); if (raw) { var h = JSON.parse(raw); if (h && typeof h === 'object') return h; } } catch (e) { /* ignoré */ }
+    return {};
+  }
+  function saveHist() { try { window.localStorage.setItem(HIST_KEY, JSON.stringify(hist)); } catch (e) { /* ignoré */ } }
+  function addHist(letter, line, note, ok) {
+    var arr = hist[letter] || (hist[letter] = []);
+    for (var k = arr.length - 1; k >= 0; k--) if (arr[k].s === line) arr.splice(k, 1);
+    arr.push({ s: line, n: note, ok: ok ? 1 : 0, t: Date.now() });
+    if (arr.length > 300) arr.splice(0, arr.length - 300);
+    saveHist();
+  }
   function saveState() {
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignoré */ }
   }
@@ -752,8 +774,9 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
     if (window.location.hash === '#' + name) render(); else window.location.hash = name;
   }
   function parseHash() {
-    var m = /^#(menu|point|lecon|exercice)(?:-([a-z]{1,2}))?$/.exec(window.location.hash || '');
+    var m = /^#(menu|point|lecon|exercice|historique)(?:-([a-z]{1,2}))?$/.exec(window.location.hash || '');
     if (!m) return { page: 'menu' };
+    if (m[1] === 'historique') return { page: 'historique', letter: null };
     var letter = m[2] ? m[2].toUpperCase() : null;
     if (m[1] !== 'menu' && (!letter || !D.lessons[letter])) return { page: 'menu' };
     if (m[1] === 'exercice' && D.lessons[letter].noex) return { page: 'point', letter: letter };
@@ -798,9 +821,42 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
       });
       html += '</div></div>';
     });
-    html += '</div><div class="menu-foot">' + signature() +
+    html += '</div><div class="menu-foot">' +
+      '<button class="act histbtn" data-go="historique"><span class="n">☰</span><span><b>Mes phrases déjà faites</b><small>' + histCount() + '</small></span></button>' + signature() +
       '<button class="linkbtn" data-act="reset">Effacer ma progression</button></div>';
     return html;
+  }
+
+  // ---------- historique ----------
+  var histFilter = 'all';
+  function histCount() {
+    var n = 0; Object.keys(hist).forEach(function (k) { n += hist[k].length; });
+    return n ? n + (n > 1 ? ' phrases déjà faites' : ' phrase déjà faite') : 'Tes phrases apparaîtront ici';
+  }
+  function pageHistory() {
+    var total = 0, bad = 0;
+    Object.keys(hist).forEach(function (k) { hist[k].forEach(function (x) { total++; if (!x.ok) bad++; }); });
+    var h = topbar('menu', 'Menu') +
+      '<section class="intro"><h1>Mes phrases déjà faites</h1><p>' + (total ? 'Retrouve ici les phrases des exercices, avec la bonne réponse et l\'explication.' : 'Tu n\'as pas encore fait d\'exercice. Tes phrases apparaîtront ici dès ta première série.') + '</p></section>';
+    if (!total) return h + '<div class="acts"><button class="act primary" data-go="menu"><span class="n">1</span><span><b>Choisir un point</b><small>Leçon et exercices</small></span></button></div>' + signature();
+    h += '<div class="hfilt" role="group" aria-label="Filtrer">' +
+      '<button class="hf' + (histFilter === 'all' ? ' on' : '') + '" data-act="hf-all">Toutes (' + total + ')</button>' +
+      '<button class="hf' + (histFilter === 'ko' ? ' on' : '') + '" data-act="hf-ko">À revoir (' + bad + ')</button></div>';
+    var any = false;
+    D.menu.axes.forEach(function (ax) {
+      ax.points.forEach(function (l) {
+        var arr = (hist[l] || []).filter(function (x) { return histFilter === 'all' || !x.ok; });
+        if (!arr.length) return;
+        any = true;
+        h += '<h2 class="hhead"><span class="letter" data-len="' + l.length + '">' + l + '</span>' + esc(D.lessons[l].title) + '</h2><div class="recap">';
+        arr.slice().reverse().forEach(function (x) {
+          h += '<div class="rc ' + (x.ok ? 'ok' : 'ko') + '"><span class="m">' + (x.ok ? '✓' : '✗') + '</span><div>' + esc(x.s) + '<small>' + esc(x.n) + '</small></div></div>';
+        });
+        h += '</div><button class="linkbtn" data-go="point-' + l.toLowerCase() + '">Revoir le point ' + l + '</button>';
+      });
+    });
+    if (!any) h += '<p class="soon">Aucune phrase à revoir : bravo !</p>';
+    return h + '<div class="acts" style="margin-top:18px"><button class="act" data-go="menu"><span class="n">↩</span><span><b>Retour au menu principal</b><small>Choisir un point</small></span></button></div>' + signature();
   }
 
   // ---------- écran d'un point ----------
@@ -1353,6 +1409,8 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
     s.answered++; if (ok) s.correct++;
     if (ok) ex.score++;
     saveState();
+    var ans = cur.kind === 'qcm' ? cur.opts[cur.correct] : cur.item.a[0];
+    addHist(ex.letter, recapLine(cur, ans), cur.item.n, ok);
   }
   function answerQcm(k) {
     var cur = ex.items[ex.i];
@@ -1387,13 +1445,13 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
   function askReset() {
     var v = document.createElement('div');
     v.className = 'veil';
-    v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><h3 id="dt">Effacer ma progression ?</h3><p>Toutes les phrases redeviendront disponibles et les scores seront remis à zéro sur cet appareil.</p>' +
+    v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><h3 id="dt">Effacer ma progression ?</h3><p>Toutes les phrases redeviendront disponibles, les scores seront remis à zéro et la liste de tes phrases déjà faites sera vidée sur cet appareil.</p>' +
       '<div class="row"><button class="btn ghost" data-act="cancel">Annuler</button><button class="btn" data-act="confirm">Effacer</button></div></div>';
     document.body.appendChild(v);
     v.querySelector('[data-act="cancel"]').focus();
     v.addEventListener('click', function (e) {
       var a = e.target.getAttribute && e.target.getAttribute('data-act');
-      if (a === 'confirm') { state = L.emptyState(); saveState(); ex = null; v.remove(); render(); }
+      if (a === 'confirm') { state = L.emptyState(); saveState(); hist = {}; saveHist(); ex = null; v.remove(); render(); }
       else if (a === 'cancel' || e.target === v) v.remove();
     });
   }
@@ -1414,6 +1472,7 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
     window.onscroll = null;
     var html;
     if (r.page === 'menu') html = pageMenu();
+    else if (r.page === 'historique') html = pageHistory();
     else if (r.page === 'point') html = pagePoint(r.letter);
     else if (r.page === 'lecon') html = pageLesson(r.letter);
     else html = pageExercise(r.letter, true);
@@ -1466,6 +1525,8 @@ window.COACH_DATA = {"menu":{"axes":[{"id":"verbe","title":"Autour du verbe","po
     else if (a === 'next') nextQuestion();
     else if (a === 'again') { ex = null; render(); }
     else if (a === 'reset') askReset();
+    else if (a === 'hf-all') { histFilter = 'all'; render(); }
+    else if (a === 'hf-ko') { histFilter = 'ko'; render(); }
   });
   app.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target && e.target.id === 'gapin') { e.preventDefault(); answerGap(); }
