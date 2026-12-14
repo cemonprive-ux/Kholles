@@ -728,7 +728,7 @@ body.reader main{padding:0}
    les matières et les listes d'étudiants sont gérés dans l'appli (espace Gestion,
    espace enseignant) et enregistrés sur le serveur : ce bloc ne sert qu'à la mise en service.
    ===================================================================== */
-const APP_VERSION = "2026.12.10-1";   // ← à augmenter à chaque mise en ligne (format AAAA.MM.JJ-n)
+const APP_VERSION = "2026.12.14-2";   // ← à augmenter à chaque mise en ligne (format AAAA.MM.JJ-n)
 
 const CONFIG = {
   API_URL: "https://khollapp.cemonprive.workers.dev/",
@@ -1831,7 +1831,7 @@ function renderQuinzaine(year, n){
     if (st === "past") return toast("Créneau passé : consultation uniquement.");
     if (st === "notyet") return toast(inWindow(s) ? "Ouverture imminente : entre " + hourWin(s.openHour ?? CONFIG.OPEN_FROM_HOUR) + " aujourd'hui. Restez sur la page." : "Réservations ouvertes le " + openLabel(s) + ".");
     if (!freeSeats(s)){
-      const own = viewer && allBookings(year).find(b => Number(b.q) === s.q && b.student === viewer), os = own && SLOT_INDEX[own.slotId];
+      const own = viewer && allBookings(year).find(b => Number(b.q) === s.q && b.student === viewer && sameCat(s, b)), os = own && SLOT_INDEX[own.slotId];
       const inc = viewer && swapsForMe(me, [year]).find(x => x.slotId === s.id);
       if (inc) return openSwapAccept(inc);
       if (os && !tooLateFor(os) && !tooLateFor(s)) return openSwapRequest(os, [s.id]);
@@ -3074,14 +3074,17 @@ function bindSwapButtons(){
 /* ====================================================================== */
 /* Notes de khôlle (espace enseignant : jamais visibles des étudiants)     */
 /* ====================================================================== */
-const gKey = (year, q, student) => year + "|" + q + "|" + student;
+const gKey = (year, q, student, slotId) => year + "|" + q + "|" + student + (slotId ? "|" + slotId : "");
+// Une note par inscription (culture générale : plusieurs khôlles possibles dans une même quinzaine)
+const gList = (y, q, n) => (state.grades && state.grades.lst[gKey(y, q, n)]) || [];
+function reindexGrades(){ const lst = {}; Object.values(state.grades.map).forEach(g => (lst[gKey(g.year, g.q, g.student)] = lst[gKey(g.year, g.q, g.student)] || []).push(g)); Object.values(lst).forEach(a => a.sort((x, y) => String(x.slotId).localeCompare(String(y.slotId)))); state.grades.lst = lst; }
 async function loadGrades(c, force){
   if (!force && state.grades && state.grades.subject === c.subject && Date.now() - state.grades.t < 30000) return state.grades;
   const r = await API.get({ action: "grades", token: c.token, subject: c.subject });
   if (r.auth){ teacherExpired(); return null; }
   if (!r.ok) throw new Error(r.error || "Erreur serveur");
-  const map = {}; r.grades.forEach(g => map[gKey(g.year, g.q, g.student)] = g);
-  state.grades = { subject: c.subject, t: Date.now(), map };
+  const map = {}; r.grades.forEach(g => map[gKey(g.year, g.q, g.student, g.slotId)] = g);
+  state.grades = { subject: c.subject, t: Date.now(), map }; reindexGrades();
   return state.grades;
 }
 const fmtNote = (g) => !g ? "" : g.absent ? "Abs." : String(g.value).replace(".", ",");
@@ -3098,7 +3101,7 @@ function pastSessions(c){
   return Object.values(map).map(S => { S.rows.sort((a, b) => a.s.start - b.s.start); S.first = S.rows[0].s; S.last = S.rows[S.rows.length - 1].s; return S; })
     .sort((a, b) => b.first.startsAt - a.first.startsAt);
 }
-const sessDone = (S) => S.rows.filter(r => state.grades && state.grades.map[gKey(S.year, S.q, r.student)]).length;
+const sessDone = (S) => S.rows.filter(r => state.grades && state.grades.map[gKey(S.year, S.q, r.student, r.s.id)]).length;
 function toGradeCount(c){
   if (!state.grades) return null;
   return pastSessions(c).filter(S => (c.name ? S.examiner === c.name : true) && sessDone(S) < S.rows.length).length;
@@ -3139,8 +3142,8 @@ async function renderNotes(sid, force){
     if (y){
       const qs = khollesFor(y).filter(k => k.slots.some(s => s.startsAt <= new Date())).map(k => k.n);
       const names = promoStudents(CONFIG.YEARS[y].promo).filter(n => inRoster(y, n));
-      const cell = (n, k) => { const g = state.grades.map[gKey(y, k, n)]; return `<td class="${g && g.absent ? "abs" : ""}">${fmtNote(g) || "·"}</td>`; };
-      const avg = (n) => { const v = qs.map(k => state.grades.map[gKey(y, k, n)]).filter(g => g && !g.absent).map(g => g.value); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1).replace(".", ",") : "–"; };
+      const cell = (n, k) => { const l = gList(y, k, n); return `<td class="${l.length === 1 && l[0].absent ? "abs" : ""}">${l.map(fmtNote).join(" · ") || "·"}</td>`; };
+      const avg = (n) => { const v = [].concat(...qs.map(k => gList(y, k, n))).filter(g => g && !g.absent).map(g => g.value); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1).replace(".", ",") : "–"; };
       html += qs.length ? `<div class="gtable"><table><thead><tr><th>Étudiant</th>${qs.map(k => `<th>K${k}</th>`).join("")}<th>Moy.</th></tr></thead>
         <tbody>${names.map(n => `<tr><th>${esc(n)}</th>${qs.map(k => cell(n, k)).join("")}<td class="avg">${avg(n)}</td></tr>`).join("")}</tbody></table></div>
         <p class="hint">K = khôlle · Abs. = absent · moyenne calculée sans les absences.</p>` : `<div class="empty">Aucune khôlle passée pour cette classe.</div>`;
@@ -3162,7 +3165,7 @@ function renderNoteSession(c, sid){
   $("#view").innerHTML = adminStrip(c) + `
     <div class="nhead"><b>${esc(CONFIG.YEARS[S.year].subjectLabel)} · Khôlle ${S.q} · ${esc(CONFIG.YEARS[S.year].short)}</b><br>${esc(fmtDay(S.date))} · ${esc(exName(S.year, S.examiner))} · salle ${esc(S.room)}</div>
     ${edit ? `<p class="hint" style="margin:0 4px 10px">Note sur 20, demi-points acceptés (13,5). Enregistrement automatique.</p>` : `<div class="alert info">${ICON.lock}<span>Consultation seule : séance de ${esc(S.examiner)}.</span></div>`}
-    <div class="group ngroup">${S.rows.map((r, i) => { const g = state.grades.map[gKey(S.year, S.q, r.student)]; return `
+    <div class="group ngroup">${S.rows.map((r, i) => { const g = state.grades.map[gKey(S.year, S.q, r.student, r.s.id)]; return `
       <div class="nrow" data-i="${i}">
         <span class="nwho"><small>${esc(r.s.label)}</small><b>${esc(r.student)}</b></span>
         <input class="ninput" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" maxlength="4" aria-label="Note de ${esc(r.student)} sur 20"
@@ -3178,18 +3181,19 @@ function renderNoteSession(c, sid){
   const save = async (row, body) => {
     const r0 = S.rows[Number(row.dataset.i)], st = row.querySelector(".nstate");
     st.innerHTML = '<span class="spin sm"></span>'; st.className = "nstate";
-    let r; try { r = await tCall(Object.assign({ action: "setGrade", year: S.year, q: S.q, student: r0.student }, body)); } catch(e){ r = { ok: false, error: "Connexion impossible : réessayez." }; }
+    let r; try { r = await tCall(Object.assign({ action: "setGrade", year: S.year, q: S.q, student: r0.student, slotId: r0.s.id }, body)); } catch(e){ r = { ok: false, error: "Connexion impossible : réessayez." }; }
     if (r.auth) return teacherExpired();
     if (!r.ok){ st.innerHTML = ICON.warn; st.className = "nstate err"; toast(r.error || "Erreur."); return false; }
-    const k = gKey(S.year, S.q, r0.student);
+    const k = gKey(S.year, S.q, r0.student, r0.s.id);
     if (r.grade) state.grades.map[k] = r.grade; else delete state.grades.map[k];
+    reindexGrades();
     st.innerHTML = r.grade ? ICON.check : ""; st.className = "nstate ok";
     return true;
   };
   rows.forEach((row, i) => {
     const inp = row.querySelector(".ninput"), abs = row.querySelector(".nabs");
     const commit = async () => {
-      const v = inp.value.trim().replace(".", ","), g = state.grades.map[gKey(S.year, S.q, S.rows[i].student)];
+      const v = inp.value.trim().replace(".", ","), g = state.grades.map[gKey(S.year, S.q, S.rows[i].student, S.rows[i].s.id)];
       if (inp.disabled) return;
       if (!v){ if (g) await save(row, { clear: true }); return; }
       const n = Number(v.replace(",", "."));
@@ -3453,7 +3457,10 @@ const choiceTag = (b) => b && b.choice ? `<span class="choicetag">${esc(b.choice
 const choiceChips = (year, cur) => `<label class="lbl" for="chtxt">${CHOICE_LABEL} <span class="chcount" id="chcount">${(cur || "").length}/${CHOICE_MAX}</span></label><textarea class="field chfield" id="chtxt" maxlength="${CHOICE_MAX}" rows="2" placeholder="Ex. : synthèse de deux documents sur le travail">${esc(cur || "")}</textarea>`;
 const bindChoice = (onInput) => { const t = $("#chtxt"); if (!t) return () => ""; const val = () => t.value.replace(/\s+/g, " ").trim(); t.oninput = () => { $("#chcount").textContent = t.value.length + "/" + CHOICE_MAX; onInput(val()); }; return val; };
 const payloadOf = (s, extra) => Object.assign({ year: s.year, q: s.q, slotId: s.id, app: location.origin + location.pathname }, extra);
-const ownBooking = (s, name) => allBookings(s.year).find(x => Number(x.q) === s.q && x.student === name && x.slotId !== s.id) || null;
+// Culture générale : les vendredis sont libres ; une seule inscription par khôlle hors vendredi
+const cgFriSlot = (x) => /^cg/.test(String(x && x.year || "")) && !!(x && x.date) && new Date(x.date + "T12:00:00Z").getUTCDay() === 5;
+const sameCat = (s, bk) => !/^cg/.test(String(s.year)) || cgFriSlot(s) === cgFriSlot(SLOT_INDEX[bk.slotId] || { year: s.year, date: (String(bk.slotId).split("|")[1] || "") });
+const ownBooking = (s, name) => allBookings(s.year).find(x => Number(x.q) === s.q && x.student === name && x.slotId !== s.id && sameCat(s, x)) || null;
 
 // Envoi d'une réservation étudiante ; le serveur renvoie le planning à jour
 async function submit(btn, busyLabel, payload, okMsg, onSuccess){
